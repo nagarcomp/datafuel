@@ -1,0 +1,43 @@
+version: '3.8'
+
+# DataFuel — Docker Compose
+# Optional: adds Prometheus + Grafana monitoring stack
+#
+# Usage:
+#   docker-compose up              # starts all services
+#   docker-compose up training     # training only (no monitoring)
+#   docker-compose --profile monitor up  # training + prometheus + grafana
+
+services:
+  training:
+    build: .
+    volumes:
+      - ./data:/app/data
+      - ./results:/app/results
+    environment:
+      - PYTHONUNBUFFERED=1
+    command: python -m benchmark.run_all --batches 100
+
+  prometheus:
+    image: prom/prometheus:latest
+    profiles: ["monitor"]
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./docker/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    profiles: ["monitor"]
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+    volumes:
+      - grafana_data:/var/lib/grafana
+    restart: unless-stopped
+
+volumes:
+  grafana_data:

@@ -1,0 +1,43 @@
+# DataFuel — .gitignore
+
+# Dataset (auto-downloaded; ~600 MB total)
+data/
+
+# Benchmark outputs
+results/raw/*.json
+results/plots/*.png
+results/*.txt
+results/*.json
+
+# Python
+__pycache__/
+*.py[cod]
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+.eggs/
+*.pth
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb~
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDEs
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# macOS
+.DS_Store
+
+# Torch profiler traces (can be large)
+*.json.gz
+trace_*.json
