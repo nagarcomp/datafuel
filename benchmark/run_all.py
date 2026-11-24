@@ -33,7 +33,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from src.config import SEED, RAW_DIR, RESULTS_DIR
+from src.config import SEED, RAW_DIR, RESULTS_DIR, DEVICE
 from src.utils import seed_everything, pretty_print_results, save_results_json
 
 
@@ -211,7 +211,63 @@ def run_benchmark(
 
     print(f"\n  Total benchmark time: {total_time/60:.1f} min")
 
+    # ── HPC-3 Analysis: MFU, Roofline, Step-time breakdown ────────────────
+    hpc3_results = {}
+    if 0 in tiers and 6 in tiers:
+        print(f"\n{'='*62}")
+        print("  HPC-3 ANALYSIS: MFU / Roofline / Step-Time Breakdown")
+        print(f"{'='*62}")
+        try:
+            from src.mfu_metrics import run_mfu_sweep
+            from src.roofline import run_roofline_analysis
+            from src.distributed_sim import run_step_breakdown_sweep
+            from src.utils import get_model, get_transforms
+            from src.baseline_loader import build_loader as build_t0
+            from src.combined_loader import build_loader as build_t6
+
+            _model = get_model(DEVICE)
+            _tier_loaders = {
+                "Tier 0 — Baseline": build_t0(),
+                "Tier 6 — Combined": build_t6(),
+            }
+
+            # Suggestion 3: MFU/HFU per tier
+            print("\n  [HPC-3] Computing MFU/HFU ...")
+            mfu_results = run_mfu_sweep(
+                _tier_loaders, _model,
+                n_batches=min(n_batches, 30),
+                device=DEVICE,
+            )
+            hpc3_results["mfu_analysis"] = mfu_results
+
+            # Suggestion 1: Roofline model
+            print("\n  [HPC-3] Running Roofline analysis ...")
+            roofline_results = run_roofline_analysis(
+                _tier_loaders, _model,
+                n_batches=min(n_batches, 30),
+                device=DEVICE,
+            )
+            hpc3_results["roofline"] = roofline_results
+
+            # Suggestion 2: Step-time breakdown with simulated All-Reduce
+            print("\n  [HPC-3] Running step-time breakdown ...")
+            step_results = run_step_breakdown_sweep(
+                _tier_loaders,
+                n_batches=min(n_batches, 30),
+                n_simulated_workers=4,
+                device=DEVICE,
+            )
+            hpc3_results["step_breakdown"] = step_results
+
+        except Exception as e:
+            print(f"\n  ⚠  HPC-3 analysis failed: {e}")
+            import traceback
+            traceback.print_exc()
+
     # ── Save consolidated results ──────────────────────────────────────────
+    raw_results_dict = {str(k): v for k, v in all_results.items()}
+    raw_results_dict.update(hpc3_results)   # merge HPC-3 analysis into raw_results
+
     consolidated = {
         "meta": {
             "dataset":     "CIFAR-100",
@@ -221,7 +277,7 @@ def run_benchmark(
             "total_time_s": round(total_time, 1),
         },
         "summary":    tier_summary,
-        "raw_results": {str(k): v for k, v in all_results.items()},
+        "raw_results": raw_results_dict,
     }
     save_results_json(consolidated, "all_tiers")
 
